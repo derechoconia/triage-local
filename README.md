@@ -2,9 +2,9 @@
 
 Demo para ordenar denuncias por prioridad con modelos de inteligencia artificial que corren **en tu propia computadora**, a través de [LM Studio](https://lmstudio.ai). La IA propone un orden y explica de dónde sale. Quien decide es siempre una persona.
 
-Un solo archivo que se abre con doble clic en el navegador. No pide cuenta y no se conecta a internet: solo habla con LM Studio, en la misma computadora.
+Una sola página, que se usa en línea o se baja y se abre con doble clic. No pide cuenta y las denuncias no viajan a ningún lado: la página solo habla con LM Studio, en la misma computadora.
 
-**[Descargar el archivo](https://github.com/derechoconia/triage-local/raw/main/triage-local-jevstyle.html)** (unos 50 KB)
+**[Usarla en línea](https://derechoconia.ar/triage-local)** · **[Descargar el archivo](https://github.com/derechoconia/triage-local/raw/main/triage-local-jevstyle.html)** (unos 50 KB) para usarla sin conexión
 
 > **Avisos importantes**
 >
@@ -124,7 +124,14 @@ lms load jev-style-qwen3.5-2b-decision-v2 -y
 
 ### 3. Abrir la página
 
-1. Abrí `triage-local-jevstyle.html` con doble clic.
+Hay dos maneras:
+
+- **En línea:** desde [derechoconia.ar/triage-local](https://derechoconia.ar/triage-local). La página se descarga una vez (como en cualquier sitio, el servidor registra la visita) y después habla solo con LM Studio. La primera vez que toques **Detectar modelos**, Chrome o Edge preguntan si el sitio puede acceder a dispositivos de tu red local: tocá **Permitir**, porque así llega a LM Studio en tu computadora. Si tu navegador no conecta, usá el archivo descargado.
+- **Sin conexión:** bajá `triage-local-jevstyle.html` y abrilo con doble clic.
+
+Después:
+
+1. Abrí la página.
 2. En el paso 0, tocá **Detectar modelos**. La página elige sola el traductor y el decisor. Si encuentra una versión del decisor que no funciona, lo avisa.
 3. Tocá **Probar decisor**. Tiene que decir «Funciona» y una probabilidad alta de reseña positiva.
 
@@ -248,7 +255,7 @@ Una versión anterior traía ejemplos con faltas de ortografía. Se reemplazaron
 | Cálculo de la prioridad | En el navegador | No |
 | **Borrar todo** o cerrar la pestaña | Se borra todo de la página | — |
 
-**La página solo puede conectarse a tu propia computadora.** Al principio del archivo hay una política de seguridad (`Content-Security-Policy`) que le indica al navegador que bloquee cualquier conexión que no sea a `localhost` o `127.0.0.1`. Aunque alguien cambiara la dirección de LM Studio por la de un servidor de internet, el navegador no dejaría salir nada.
+**La página solo puede conectarse a tu propia computadora.** Al principio del archivo hay una política de seguridad (`Content-Security-Policy`) que le indica al navegador que bloquee cualquier conexión que no sea a `localhost` o `127.0.0.1`. Aunque alguien cambiara la dirección de LM Studio por la de un servidor de internet, el navegador no dejaría salir nada. Vale también para la versión en línea: el sitio agrega su script de estadísticas de visitas, pero esa misma política lo bloquea y no llega a cargarse.
 
 **LM Studio guarda registros.** En la pestaña Developer, LM Studio puede mostrar y guardar las consultas que recibe. Quedan en tu computadora, pero conviene saberlo.
 
