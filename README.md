@@ -104,7 +104,7 @@ Usá siempre la versión **GGUF**. La versión MLX (para Mac) no devuelve probab
 1. En LM Studio, entrá a la pestaña **Developer**.
 2. Cargá los dos modelos (botón **Select a model to load**, una vez cada uno).
 3. Encendé el servidor (**Status: Running**).
-4. En **Settings** del servidor, activá **Enable CORS**. Sin esto, el navegador no deja que la página hable con LM Studio.
+4. En **Settings** del servidor, activá **Enable CORS**. Sin esto, el navegador no deja que la página hable con LM Studio. Dejá desactivada **Serve on Local Network** (ver «Cuidá la conexión con LM Studio»).
 
 Si preferís la consola, con la herramienta `lms` de LM Studio:
 
@@ -290,6 +290,20 @@ Todo el código está en el archivo HTML, sin librerías externas. La línea `co
 - **Asistentes de IA del navegador** (Gemini en Chrome, Copilot en Edge). No los uses con la página abierta.
 - **Extensiones.** Algunas pueden leer el contenido de las páginas. Quitá las que no reconozcas.
 - **Copiar resumen.** Lo que copiás queda en el portapapeles hasta que copies otra cosa. Si tu portapapeles se sincroniza entre dispositivos (Windows lo permite), desactivalo.
+
+### Cuidá la conexión con LM Studio
+
+La página es segura, pero la seguridad de LM Studio depende de cómo lo configures en tu computadora. Antes de usarla, revisá:
+
+- **Que el servidor atienda solo a tu computadora.** En la pestaña Developer, en **Settings** del servidor, dejá desactivada la opción **Serve on Local Network**. Si está activada, cualquier equipo de tu misma red (por ejemplo, el wifi de una oficina o de un bar) puede usar tus modelos.
+- **Que el servidor no quede encendido de más.** Con **Enable CORS** activado, mientras el servidor está encendido cualquier página que abras en el navegador podría intentar hablar con LM Studio, no solo esta. Encendelo cuando vayas a usar la demo y apagalo al terminar (botón **Status** en Developer, o `lms server stop` en la consola).
+- **El permiso del navegador.** Si usaste la versión en línea y le diste permiso a derechoconia.ar para acceder a tu red local, podés quitarlo cuando quieras: tocá el ícono a la izquierda de la dirección, en la barra del navegador.
+
+**Si no estás seguro de cómo hacerlo, consultalo con un asistente de IA** (Claude, ChatGPT, Gemini u otro). Las opciones de LM Studio cambian de nombre y de lugar entre versiones, y el asistente puede guiarte paso a paso con la tuya. Por ejemplo:
+
+> Tengo LM Studio [tu versión] en [Windows / macOS / Linux]. Quiero usar su servidor local solo desde mi propia computadora, con CORS activado para una página web. Guiame paso a paso para comprobar que el servidor no quede expuesto a otros equipos de la red, y decime cómo encenderlo y apagarlo.
+
+No le pegues al asistente denuncias ni datos personales: la consulta es solo sobre la configuración.
 
 ---
 
