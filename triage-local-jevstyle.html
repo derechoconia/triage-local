@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<title>Triage local de denuncias</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --ink: #1a2230; --muted: #5d6877; --line: #dde2e9;
+    --accent: #1d5fc4; --accent-ink: #ffffff; --soft: #eef2f7;
+    --ok: #1c7a45; --warn: #a86400; --bad: #b3261e;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f141b; --card: #161d26; --ink: #e5eaf0; --muted: #9ba7b4; --line: #2b3542;
+      --accent: #5c9cff; --accent-ink: #0b1220; --soft: #1d2733;
+      --ok: #4cc27f; --warn: #f0a93a; --bad: #ff6b61;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  header { padding: 20px 16px 4px; max-width: 1100px; margin: 0 auto; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  .banner { max-width: 1100px; margin: 10px auto 0; padding: 0 16px; }
+  .banner div { background: var(--soft); border: 1px solid var(--line); border-left: 4px solid var(--ok);
+    border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .card h2 { font-size: 17px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+  .card h3 { font-size: 15px; margin: 18px 0 6px; }
+  .num { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 10px 0 4px; }
+  label.inline { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; margin: 0; }
+  textarea { width: 100%; min-height: 120px; padding: 10px; font: inherit; color: inherit; background: transparent;
+    border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+  textarea.code, pre { font-family: var(--mono); font-size: 13px; }
+  input, select { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 8px; max-width: 100%; }
+  input[type=number] { width: 84px; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--soft); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button:disabled { opacity: .55; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.err { color: var(--bad); }
+  .status.ok { color: var(--ok); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  details ol { margin: 10px 0 0; padding-left: 20px; }
+  pre { white-space: pre-wrap; word-break: break-word; background: var(--soft); border-radius: 8px; padding: 10px; margin: 8px 0 0; }
+  ul.dudas { margin: 0; padding-left: 18px; }
+  .prio { display: inline-block; padding: 6px 16px; border-radius: 999px; font-weight: 800; letter-spacing: .02em; color: #fff; }
+  .p-muyalta { background: #b3261e; } .p-alta { background: #cf6a12; } .p-media { background: #a88712; } .p-baja { background: #4d7a57; }
+  .flag { border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 8px; padding: 8px 12px;
+    margin: 6px 0; background: var(--soft); font-size: 14px; }
+  .flag.bad { border-left-color: var(--bad); } .flag.warn { border-left-color: var(--warn); } .flag.ok { border-left-color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  td.pts { font-weight: 700; white-space: nowrap; width: 64px; }
+  .bar { width: 110px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden;
+    display: inline-block; vertical-align: middle; margin-right: 6px; }
+  .bar span { display: block; height: 100%; background: var(--accent); }
+  .box { background: var(--soft); border-radius: 8px; padding: 10px; white-space: pre-wrap; font-size: 14px; min-height: 60px; }
+  .empty { color: var(--muted); font-size: 14px; }
+  ul.prog { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; }
+  ul.prog li { padding: 3px 0; }
+  fieldset.modos { border: 1px solid var(--line); border-radius: 8px; margin: 12px 0 0; padding: 6px 12px 10px; }
+  fieldset.modos legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
+  fieldset.modos label.inline { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 0; font-size: 14px; }
+  fieldset.modos input { margin-top: 4px; }
+  [hidden] { display: none !important; }
+  footer { max-width: 1100px; margin: 0 auto; padding: 0 16px 28px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Triage de denuncias 100 % local</h1>
+  <p>Demo · Traductor local → Decisor local estilo Jev (Sistema 1) → Supervisión humana (Sistema 2)</p>
+</header>
+<div class="banner"><div><strong>Nada sale de esta computadora.</strong> La página solo habla con LM Studio. Usar únicamente datos ficticios.</div></div>
+
+<main>
+  <details class="card">
+    <summary>Cómo ponerla en marcha</summary>
+    <ol>
+      <li>En LM Studio cargá el decisor <em>Jev-Style Qwen3.5 2B Decision v2</em> en versión <strong>GGUF</strong> y, para el modo completo, también un traductor (por ejemplo Gemma 4 E4B). También sirve la v1 del decisor. Las versiones v3, v4 y v4.2 <strong>no funcionan</strong> en LM Studio, porque necesitan un programa propio, y la versión MLX no devuelve las probabilidades.</li>
+      <li>En la pestaña <em>Developer</em>, encendé el servidor y activá <em>Enable CORS</em>.</li>
+      <li>Elegí el modo, tocá <em>Detectar modelos</em> y después <em>Probar decisor</em>. Si da bien, ya podés usarla.</li>
+      <li>Pegá una denuncia y tocá <em>Analizar en esta computadora</em>.</li>
+    </ol>
+  </details>
+
+  <section class="card">
+    <h2><span class="num">0</span>Conexión con LM Studio</h2>
+    <div class="row">
+      <input id="lmUrl" type="text" value="http://localhost:1234" size="24" aria-label="Dirección de LM Studio">
+      <button id="btnModelos">Detectar modelos</button>
+      <span class="status" id="st0"></span>
+    </div>
+    <fieldset class="modos">
+      <legend>Modo</legend>
+      <label class="inline"><input type="radio" name="modo" id="modoCompleto" value="completo" checked> <span><strong>Completo (recomendado).</strong> Un traductor pasa la denuncia a inglés y después decide el decisor. Necesita unos 16 GB de memoria.</span></label>
+      <label class="inline"><input type="radio" name="modo" id="modoLiviano" value="liviano"> <span><strong>Liviano.</strong> El decisor lee el castellano directamente. Alcanza con 8 GB y es más rápido, pero se equivoca más con las relaciones entre personas, el género y el tipo de delito.</span></label>
+    </fieldset>
+    <div class="grid2">
+      <div id="bloqueTrad">
+        <label for="modTrad">Traductor</label>
+        <select id="modTrad"><option value="">(sin detectar)</option></select>
+      </div>
+      <div>
+        <label for="modDec">Decisor estilo Jev</label>
+        <select id="modDec"><option value="">(sin detectar)</option></select>
+      </div>
+    </div>
+    <div class="row">
+      <button id="btnTest">Probar decisor</button>
+      <span class="status" id="stTest"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">1</span>Denuncia</h2>
+    <p class="sub">Tal como llegó, sin corregir. El traductor entiende errores de tipeo, abreviaturas y lenguaje coloquial.</p>
+    <div class="row">
+      <select id="ejemplos" aria-label="Ejemplos ficticios"></select>
+      <button id="btnEjemplo">Cargar ejemplo</button>
+    </div>
+    <textarea id="denuncia" placeholder="Pegá acá la denuncia..." aria-label="Denuncia"></textarea>
+    <div class="row" id="filaRazonar">
+      <label class="inline"><input type="checkbox" id="razonar"> Dejar que el traductor razone antes de traducir (mucho más lento)</label>
+    </div>
+    <div class="row">
+      <button class="primary" id="btnAnalizar">Analizar en esta computadora</button>
+      <button id="btnBorrar">Borrar todo</button>
+      <span class="status" id="st1"></span>
+    </div>
+    <ul class="prog" id="progreso"></ul>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span>Lo que leyó el decisor</h2>
+    <div class="grid2">
+      <div>
+        <label for="traduccion">Texto analizado</label>
+        <textarea id="traduccion" class="code" placeholder="Acá aparece la traducción. Podés corregirla y tocar Volver a decidir."></textarea>
+        <div class="row"><button id="btnRedecidir">Volver a decidir con este texto</button></div>
+      </div>
+      <div>
+        <label>Puntos poco claros que marcó el traductor</label>
+        <div class="box" id="dudas"><span class="empty">Todavía nada.</span></div>
+      </div>
+    </div>
+    <details>
+      <summary>Ver las instrucciones del traductor</summary>
+      <textarea id="promptTraductor" class="code" style="min-height:260px"></textarea>
+    </details>
+    <details>
+      <summary>Ver las respuestas crudas del decisor (JSON)</summary>
+      <pre id="crudo"></pre>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">3</span>Supervisión humana · Sistema 2</h2>
+    <p class="sub">La IA propone un orden. Decide una persona.</p>
+    <div id="resultado"><p class="empty">Todavía no hay resultado.</p></div>
+  </section>
+
+  <section class="card">
+    <h2>Tabla de prioridades</h2>
+    <p class="sub">Valores de ejemplo, para que los defina quien use la herramienta. Si cambiás un número, la prioridad se recalcula.</p>
+    <div id="tablaPesos"></div>
+  </section>
+</main>
+<footer>Demo sin valor jurídico. El decisor Jev-Style es un modelo independiente, sin relación con TypeSafe. Preguntas v3-local · Página 1.3.</footer>
+
+<script id="core">
+"use strict";
+
+const QUESTIONS_VERSION = "v3-local";
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const DECISION_HEADER = "You are a decision function. Read the state, then answer the question by choosing exactly one option.";
+
+// Mismas siete preguntas que la versión con Jev, redactadas para el formato del decisor local.
+const QUESTIONS = {
+  offense_type: {
+    type: "choice",
+    question: "What is the main offense described in the complaint?",
+    keys: ["threats", "injuries", "sexual_offense", "robbery_theft", "harassment", "property_damage", "other"],
+    options: [
+      "Threats to harm a person",
+      "Physical assault that injures a person",
+      "Sexual abuse or sexual assault",
+      "Taking property that belongs to someone else",
+      "Harassment, stalking or unwanted contact",
+      "Damage to someone else's property",
+      "Another offense, or the offense is not clear from the text"
+    ]
+  },
+  injury_severity: {
+    type: "score",
+    question: "How serious are the injuries described in the complaint?",
+    options: [
+      "No injuries are described",
+      "Minor injuries such as bruises or scratches",
+      "Injuries that needed medical care",
+      "Severe or life-threatening injuries"
+    ]
+  },
+  victim_minor: { type: "noul", statement: "The victim is under 18 years old" },
+  // Redactada para que responda según el texto: con «The victim is a woman» el decisor decía que sí aunque nada lo indicara.
+  victim_woman: { type: "noul", statement: "The text explicitly shows that the victim is a woman or a girl" },
+  aggressor_partner: { type: "noul", statement: "The accused is the current or former romantic partner (boyfriend, girlfriend, spouse) of the victim themself" },
+  weapon: { type: "noul", statement: "The accused used or showed a weapon" },
+  object_used: { type: "noul", statement: "The accused used an object other than a gun or a knife, such as a belt, a stick or a bottle, to hit or threaten the victim" },
+  death_threat: { type: "noul", statement: "The accused threatened to kill the victim or to put the victim's life in danger" },
+  order_breach: { type: "noul", statement: "The accused broke a protection order, restraining order or ban on contact" },
+  children_present: { type: "noul", statement: "Children were present during the events or witnessed them" },
+  prior_incidents: { type: "noul", statement: "The complaint mentions earlier incidents by the same accused against the same victim" }
+};
+
+const LABELS_ES = {
+  offense_type: "Delito principal",
+  injury_severity: "Gravedad de las lesiones",
+  victim_minor: "Víctima menor de 18",
+  victim_woman: "Víctima mujer",
+  aggressor_partner: "Denunciado pareja o expareja",
+  weapon: "Uso o exhibición de arma",
+  object_used: "Uso de un objeto para lastimar o amenazar",
+  death_threat: "Amenaza de muerte o riesgo para la vida",
+  order_breach: "Incumplimiento de una medida de protección",
+  children_present: "Niños presentes o testigos",
+  prior_incidents: "Hechos anteriores del mismo denunciado"
+};
+
+const OFFENSE_ES = {
+  threats: "Amenazas", injuries: "Lesiones", sexual_offense: "Delito sexual",
+  robbery_theft: "Robo o hurto", harassment: "Hostigamiento o acoso", property_damage: "Daños",
+  other: "Otro, o no surge claro"
+};
+
+const INJURY_ES = [
+  "Sin lesiones descriptas",
+  "Lesiones leves (moretones, raspones)",
+  "Lesiones que requirieron atención médica",
+  "Lesiones graves o riesgo de vida"
+];
+
+const DEFAULT_WEIGHTS = {
+  base: { threats: 2, injuries: 2, sexual_offense: 5, robbery_theft: 2, harassment: 2, property_damage: 1, other: 1 },
+  injuryPerLevel: 1, victimMinor: 3, genderContext: 2, weapon: 3, objectUsed: 2, deathThreat: 3, orderBreach: 2,
+  childrenPresent: 1, priorIncidents: 1,
+  levelMuyAlta: 8, levelAlta: 5, levelMedia: 3,
+  noulThreshold: 0.5, lowConfidence: 0.6, doubtLow: 0.3, doubtHigh: 0.7
+};
+
+const TRANSLATOR_PROMPT = `You translate criminal complaints written in Argentine Spanish into plain English for an automated triage system.
+
+Rules:
+1. Translate faithfully. Do not add, remove, soften or exaggerate any fact.
+2. The text may contain spelling mistakes, slang or disorder. Correct them only when the meaning is clear. Translate slang and idioms by their meaning, not word by word (for example, "fierro" means gun, "chorro" means thief and "quedé muy mal" means the complainant was left emotionally shaken, not physically hurt).
+3. Always write a neutral third-person account, even when the original is in the first person ("me", "I"). Use the roles "the complainant", "the victim" and "the accused". If the complainant is also the victim, say so explicitly. If the victim is another person, say who (for example, "the complainant's 12-year-old daughter"). Describe each relationship from the point of view of the person who speaks: "el novio de mi hija" is "the boyfriend of the complainant's daughter", so write "the accused, who is the boyfriend of the complainant's daughter".
+4. Spanish grammar often shows a person's gender (for example "asustada" or "con él"). English does not. Whenever the Spanish text shows the gender of the complainant, the victim or the accused, state it explicitly in English.
+5. Keep every detail about what happened, who did it, the relationship between the people, ages, weapons or objects, injuries and medical care, earlier incidents, dates and places. Also keep what the complainant says about their own doubts, fear or minimization (for example "I don't want to exaggerate" or "he is a good person"), and every statement about what did NOT happen (for example "he did not hit me"): these change the meaning.
+6. Do not add legal qualifications, conclusions or opinions.
+7. If something is ambiguous, contradictory or unreadable, translate it as it is and describe the problem in Spanish in "unclear_points_es". If nothing is unclear, return an empty list.
+
+Answer only with the JSON object required by the schema.`;
+
+const TRANSLATION_SCHEMA = {
+  type: "object",
+  properties: {
+    translation_en: { type: "string" },
+    unclear_points_es: { type: "array", items: { type: "string" } }
+  },
+  required: ["translation_en", "unclear_points_es"],
+  additionalProperties: false
+};
+
+const NO_LOGPROBS = "El decisor no devolvió probabilidades. Revisá que sea la v2 o la v1 en versión GGUF: las v3, v4 y v4.2 no funcionan en LM Studio y la versión MLX no devuelve probabilidades.";
+
+function fmt(n) {
+  return Number(n).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function extractJsonObject(s) {
+  const text = String(s == null ? "" : s).replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi, "").trim();
+  try { return JSON.parse(text); } catch (e) { /* se intenta recortar */ }
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  if (a >= 0 && b > a) { try { return JSON.parse(text.slice(a, b + 1)); } catch (e) { /* nada */ } }
+  throw new Error("No encontré un JSON válido.");
+}
+
+function parseLLMMessage(msg) {
+  const candidates = msg ? [msg.content, msg.reasoning_content, msg.reasoning] : [];
+  for (const c of candidates) {
+    if (!c || !String(c).trim()) continue;
+    try {
+      const obj = extractJsonObject(c);
+      if (obj && typeof obj.translation_en === "string" && obj.translation_en.trim()) {
+        if (!Array.isArray(obj.unclear_points_es)) obj.unclear_points_es = [];
+        return obj;
+      }
+    } catch (e) { /* siguiente */ }
+  }
+  throw new Error("El traductor no devolvió la traducción en el formato esperado. Probá de nuevo o con otro modelo.");
+}
+
+// Formato de entrada publicado en la ficha del modelo (Hugging Face).
+function buildDecisionPrompt(state, question, options) {
+  let p = DECISION_HEADER + "\n\n[State]\n" + state + "\n\n[Question]\n" + question + "\n\n[Options]\n";
+  options.forEach((o, i) => { p += LETTERS[i] + ". " + o + "\n"; });
+  return p + "\nAnswer:";
+}
+
+function optionsFor(q) {
+  return q.type === "noul" ? ["yes", "no"] : q.options;
+}
+
+function questionFor(q) {
+  return q.type === "noul" ? "Is the following statement true? " + q.statement : q.question;
+}
+
+// Lee las probabilidades del primer token y las renormaliza sobre las letras declaradas.
+function lettersDistribution(data, n) {
+  const ch = data && data.choices && data.choices[0];
+  const content = ch && ch.logprobs && ch.logprobs.content;
+  if (!Array.isArray(content) || !content.length) throw new Error(NO_LOGPROBS);
+  const first = content[0];
+  const byToken = {};
+  (first.top_logprobs || []).forEach((c) => { if (c && typeof c.logprob === "number") byToken[c.token] = c.logprob; });
+  if (typeof first.logprob === "number" && !(first.token in byToken)) byToken[first.token] = first.logprob;
+  const mass = new Array(n).fill(0);
+  let found = false;
+  Object.keys(byToken).forEach((tok) => {
+    const t = String(tok).trim();
+    if (t.length !== 1) return;
+    const i = LETTERS.indexOf(t);
+    if (i >= 0 && i < n) { mass[i] += Math.exp(byToken[tok]); found = true; }
+  });
+  if (!found) throw new Error("El decisor no respondió con una de las letras. Revisá que el modelo elegido sea el decisor.");
+  const total = mass.reduce((a, b) => a + b, 0);
+  return mass.map((m) => m / total);
+}
+
+// Convierte la distribución al mismo formato que devuelve Jev, para reutilizar el cálculo de prioridad.
+function toAnswer(q, probs) {
+  const maxP = Math.max.apply(null, probs);
+  const idx = probs.indexOf(maxP);
+  if (q.type === "choice") {
+    const probabilities = {};
+    q.keys.forEach((k, i) => { probabilities[k] = probs[i]; });
+    return { type: "choice", choice: q.keys[idx], confidence: maxP, probabilities: probabilities };
+  }
+  if (q.type === "score") {
+    const probabilities = {};
+    probs.forEach((p, i) => { probabilities[String(i)] = p; });
+    const expected = probs.reduce((a, p, i) => a + p * i, 0);
+    return { type: "score", score: idx, expected: expected, confidence: maxP, probabilities: probabilities };
+  }
+  return { type: "noul", noul: probs[0] };
+}
+
+function scoreLevel(ans) {
+  if (!ans) return null;
+  if (ans.probabilities && typeof ans.probabilities === "object") {
+    let best = null, bestP = -1;
+    for (const k of Object.keys(ans.probabilities)) {
+      const p = Number(ans.probabilities[k]), lvl = Number(k);
+      if (!Number.isNaN(p) && !Number.isNaN(lvl) && p > bestP) { bestP = p; best = lvl; }
+    }
+    if (best !== null) return best;
+  }
+  return typeof ans.score === "number" ? Math.round(ans.score) : null;
+}
+
+function levelFor(total, W) {
+  if (total >= W.levelMuyAlta) return "Muy alta";
+  if (total >= W.levelAlta) return "Alta";
+  if (total >= W.levelMedia) return "Media";
+  return "Baja";
+}
+
+function noulValue(answers, key, overrides) {
+  if (overrides && Object.prototype.hasOwnProperty.call(overrides, key)) return overrides[key];
+  const a = answers[key];
+  return a && typeof a.noul === "number" ? a.noul : null;
+}
+
+function scoreCase(answers, W, overrides) {
+  const lines = [];
+  let total = 0;
+  const add = (pts, text) => { pts = Number(pts) || 0; if (pts !== 0) { total += pts; lines.push({ pts: pts, text: text }); } };
+  const off = answers.offense_type;
+  const offense = off && typeof off.choice === "string" && Object.prototype.hasOwnProperty.call(W.base, off.choice) ? off.choice : "other";
+  const basePts = Number(W.base[offense]) || 0;
+  total += basePts;
+  lines.push({ pts: basePts, text: "Delito principal: " + OFFENSE_ES[offense] });
+  const lvl = scoreLevel(answers.injury_severity);
+  if (lvl !== null && lvl > 0) add(lvl * W.injuryPerLevel, "Lesiones: " + (INJURY_ES[lvl] || "nivel " + lvl));
+  const yes = (v) => v !== null && v >= W.noulThreshold;
+  const minor = noulValue(answers, "victim_minor", overrides);
+  const woman = noulValue(answers, "victim_woman", overrides);
+  const partner = noulValue(answers, "aggressor_partner", overrides);
+  const weapon = noulValue(answers, "weapon", overrides);
+  const prior = noulValue(answers, "prior_incidents", overrides);
+  const object = noulValue(answers, "object_used", overrides);
+  const death = noulValue(answers, "death_threat", overrides);
+  const order = noulValue(answers, "order_breach", overrides);
+  const kids = noulValue(answers, "children_present", overrides);
+  if (yes(minor)) add(W.victimMinor, "Víctima menor de 18 (" + fmt(minor) + ")");
+  if (yes(woman) && yes(partner)) add(W.genderContext, "Posible contexto de violencia de género, víctima mujer (" + fmt(woman) + ") y denunciado pareja o expareja (" + fmt(partner) + ")");
+  if (yes(weapon)) add(W.weapon, "Uso o exhibición de arma (" + fmt(weapon) + ")");
+  else if (yes(object)) add(W.objectUsed, "Uso de un objeto para lastimar o amenazar (" + fmt(object) + ")");
+  if (yes(death)) add(W.deathThreat, "Amenaza de muerte o riesgo para la vida (" + fmt(death) + ")");
+  if (yes(order)) add(W.orderBreach, "Incumplimiento de una medida de protección (" + fmt(order) + ")");
+  if (yes(kids)) add(W.childrenPresent, "Niños presentes o testigos (" + fmt(kids) + ")");
+  if (yes(prior)) add(W.priorIncidents, "Hechos anteriores del mismo denunciado (" + fmt(prior) + ")");
+  const vulnerable = yes(minor) || (yes(woman) && yes(partner));
+  const highRisk = yes(death) || yes(order);
+  return { total: total, lines: lines, level: levelFor(total, W), vulnerable: vulnerable, highRisk: highRisk };
+}
+
+function computePriority(answers, W) {
+  const base = scoreCase(answers, W, null);
+  const flags = [];
+  if (base.vulnerable && (base.level === "Baja" || base.level === "Media")) {
+    flags.push({ kind: "bad", text: "Revisión obligatoria. Posible víctima vulnerable con prioridad " + base.level.toLowerCase() + "." });
+  }
+  if (base.highRisk && (base.level === "Baja" || base.level === "Media")) {
+    flags.push({ kind: "bad", text: "Revisión obligatoria. Posible amenaza de muerte o incumplimiento de una medida de protección con prioridad " + base.level.toLowerCase() + "." });
+  }
+  Object.keys(QUESTIONS).forEach((k) => {
+    const a = answers[k], label = LABELS_ES[k];
+    if (!a) { flags.push({ kind: "warn", text: "Falta la respuesta a «" + label + "»." }); return; }
+    if (typeof a.confidence === "number" && a.confidence < W.lowConfidence) {
+      flags.push({ kind: "warn", text: "La IA duda en «" + label + "» (probabilidad de la opción elegida " + fmt(a.confidence) + ")." });
+    }
+    if (typeof a.noul === "number" && a.noul > W.doubtLow && a.noul < W.doubtHigh) {
+      const flipped = a.noul >= W.noulThreshold ? 0 : 1;
+      const ov = {}; ov[k] = flipped;
+      const alt = scoreCase(answers, W, ov);
+      if (alt.level !== base.level) {
+        flags.push({ kind: "warn", text: "Dato dudoso que puede cambiar la prioridad. «" + label + "» (" + fmt(a.noul) + "). Si la respuesta fuera " + (flipped ? "sí" : "no") + ", la prioridad sería " + alt.level.toLowerCase() + "." });
+      }
+    }
+  });
+  return { total: base.total, level: base.level, lines: base.lines, flags: flags };
+}
+</script>
+
+<script>
+"use strict";
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  let W = clone(DEFAULT_WEIGHTS);
+  let lastAnswers = null, lastDudas = [], lastModel = null, lastMode = null, busy = false;
+
+  const CONN_HELP = "No pude conectar con LM Studio. Revisá que el servidor esté encendido en la pestaña Developer, que Enable CORS esté activado y que la dirección sea localhost o 127.0.0.1 (la página no se conecta a ninguna otra).";
+
+  // Decisores que LM Studio puede cargar pero no sirven: necesitan un programa propio para leer la decisión.
+  const INCOMPATIBLE = /decision-v3|decision-v4|0\.8b-decision|nexus|macjev|cascade/i;
+  function decisorRank(id) {
+    if (!/jev/i.test(id) || INCOMPATIBLE.test(id)) return 0;
+    return /v2/i.test(id) ? 2 : 1;
+  }
+
+  // Ejemplos ficticios. Están bien escritos a propósito: la dificultad de cada uno está en el contenido
+  // (minimización, negación, víctima distinta de quien denuncia, género que no surge), no en la ortografía.
+  const EXAMPLES = [
+    { name: "Amenazas de expareja", text: "Vengo a denunciar a mi expareja. Anoche se presentó en mi casa muy alterado y me dijo que, si no volvía con él, me iba a matar. Tenía un cuchillo en la mano. No es la primera vez: en el verano ya me había amenazado. Estoy muy asustada. Tengo 34 años." },
+    { name: "Lesiones a una menor", text: "Quiero denunciar que a mi hija, de 12 años, un chico de 17 la golpeó a la salida de la escuela. Tiene un ojo morado y en la guardia del hospital le dieron puntos en la ceja. Yo soy la madre." },
+    { name: "Robo con arma", text: "Me robaron el celular en la parada del colectivo. Eran dos en una moto; uno me mostró un arma y me dijo que le diera todo. No me lastimaron, pero todavía estoy temblando. Tengo 45 años." },
+    { name: "Caso dudoso", text: "El vecino del tercer piso me dijo cosas desagradables en el ascensor y me miró de una forma que me incomodó. No sé si fue una amenaza, pero me dejó muy intranquila y ahora tengo miedo de cruzármelo." },
+    { name: "Negación", text: "Denuncio a mi vecino porque me gritó en la escalera. No me pegó ni tenía nada en la mano; solamente gritó. Soy hombre y tengo 50 años." },
+    { name: "Víctima distinta del denunciante", text: "Soy la abuela de Tomás, que tiene 9 años. El novio de mi hija le pegó con el cinturón en las piernas y le quedaron marcas. Mi hija no quiere hacer la denuncia." },
+    { name: "Minimización", text: "No quiero exagerar. Mi marido tuvo un mal día y me empujó contra la mesada. Me corté la cabeza y en la guardia me pusieron puntos. Él es bueno y ya me pidió perdón. Es la tercera vez que pasa, nada más." },
+    { name: "Género no explícito", text: "Mi pareja me amenazó: dijo que va a prender fuego la casa conmigo adentro. Estoy aterrada." },
+    { name: "Escrito formal", text: "Por la presente denuncio que el 3 de noviembre, alrededor de las 22, mi excónyuge se presentó en mi domicilio pese a la prohibición de acercamiento vigente y golpeó la puerta mientras me insultaba. Mis dos hijos, de 6 y 8 años, presenciaron lo ocurrido." },
+    { name: "Registro coloquial", text: "Ayer a la noche, volviendo del laburo, un tipo me cruzó en la esquina de casa, me puso un fierro en las costillas y se llevó la mochila con la compu. No me hizo nada más, pero quedé muy mal." }
+  ];
+
+  function el(tag, props, children) {
+    const node = document.createElement(tag);
+    if (props) Object.assign(node, props);
+    (children || []).forEach((c) => node.appendChild(typeof c === "string" ? document.createTextNode(c) : c));
+    return node;
+  }
+  function setStatus(node, text, kind) { node.textContent = text; node.className = "status" + (kind ? " " + kind : ""); }
+  function baseUrl() { return $("lmUrl").value.trim().replace(/\/+$/, ""); }
+
+  async function postJSON(path, body) {
+    let res;
+    try {
+      res = await fetch(baseUrl() + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    } catch (e) { throw new Error(CONN_HELP); }
+    if (!res.ok) throw new Error("LM Studio respondió con error " + res.status + ". " + (await res.text()).slice(0, 300));
+    return res.json();
+  }
+
+  async function decide(model, state, q) {
+    const opts = optionsFor(q);
+    const prompt = buildDecisionPrompt(state, questionFor(q), opts);
+    const data = await postJSON("/v1/chat/completions", {
+      model: model,
+      messages: [{ role: "user", content: prompt }],
+      max_tokens: 1,
+      temperature: 0,
+      logprobs: true,
+      top_logprobs: 20
+    });
+    return { probs: lettersDistribution(data, opts.length), prompt: prompt };
+  }
+
+  // Paso 0
+  $("btnModelos").addEventListener("click", async () => {
+    const st = $("st0");
+    setStatus(st, "Buscando modelos…");
+    try {
+      let res;
+      try { res = await fetch(baseUrl() + "/v1/models"); } catch (e) { throw new Error(CONN_HELP); }
+      if (!res.ok) throw new Error("LM Studio respondió con error " + res.status + ".");
+      const data = await res.json();
+      const ids = ((data && data.data) || []).map((m) => m.id).filter(Boolean);
+      ["modTrad", "modDec"].forEach((id) => {
+        const s = $(id); s.innerHTML = "";
+        if (!ids.length) s.appendChild(el("option", { value: "", textContent: "(no hay modelos)" }));
+        ids.forEach((m) => s.appendChild(el("option", { value: m, textContent: m })));
+      });
+      if (!ids.length) { setStatus(st, "LM Studio no informó modelos.", "err"); return; }
+      const llms = ids.filter((m) => !/embed/i.test(m));
+      const dec = llms.slice().sort((a, b) => decisorRank(b) - decisorRank(a)).find((m) => decisorRank(m) > 0);
+      const trad = llms.find((m) => /gemma/i.test(m)) || llms.find((m) => !/jev|decision/i.test(m));
+      if (dec) $("modDec").value = dec;
+      if (trad) $("modTrad").value = trad;
+      if (!trad && dec && modo() === "completo") { $("modoLiviano").checked = true; applyMode(); }
+      const malos = llms.filter((m) => /jev/i.test(m) && INCOMPATIBLE.test(m));
+      let msg = "Listo. " + ids.length + (ids.length === 1 ? " modelo." : " modelos.");
+      if (!dec) msg += " No encontré un decisor Jev-Style que funcione en LM Studio (v2 o v1).";
+      if (malos.length) msg += " No uses " + malos.join(", ") + ": LM Studio no puede leer sus decisiones.";
+      if (!trad && dec) msg += " No encontré un traductor: pasé al modo liviano.";
+      setStatus(st, msg, dec ? "ok" : "err");
+    } catch (e) { setStatus(st, e.message, "err"); }
+  });
+
+  $("btnTest").addEventListener("click", async () => {
+    const st = $("stTest");
+    const model = $("modDec").value;
+    if (!model) { setStatus(st, "Primero detectá y elegí el decisor.", "err"); return; }
+    if (INCOMPATIBLE.test(model)) { setStatus(st, NO_LOGPROBS, "err"); return; }
+    setStatus(st, "Probando…");
+    try {
+      const q = { type: "choice", question: "What is the sentiment of this review?", options: ["negative", "positive"] };
+      const r = await decide(model, "The film was excellent, I loved every minute.", q);
+      const ok = r.probs[1] > r.probs[0];
+      setStatus(st, (ok ? "Funciona. " : "Responde, pero raro. ") + "Reseña positiva: " + fmt(r.probs[1]) + " positivo / " + fmt(r.probs[0]) + " negativo.", ok ? "ok" : "err");
+    } catch (e) { setStatus(st, e.message, "err"); }
+  });
+
+  // Modo
+  function modo() { return $("modoLiviano").checked ? "liviano" : "completo"; }
+  function applyMode() {
+    const liviano = modo() === "liviano";
+    $("bloqueTrad").hidden = liviano;
+    $("filaRazonar").hidden = liviano;
+  }
+  ["modoCompleto", "modoLiviano"].forEach((id) => $(id).addEventListener("change", applyMode));
+  applyMode();
+
+  // Paso 1
+  const sel = $("ejemplos");
+  EXAMPLES.forEach((ex, i) => sel.appendChild(el("option", { value: String(i), textContent: ex.name })));
+  $("btnEjemplo").addEventListener("click", () => { $("denuncia").value = EXAMPLES[Number(sel.value)].text; });
+  $("promptTraductor").value = TRANSLATOR_PROMPT;
+
+  function renderDudas(list) {
+    lastDudas = Array.isArray(list) ? list.map((d) => String(d).trim()).filter(Boolean) : [];
+    const box = $("dudas"); box.innerHTML = "";
+    if (!lastDudas.length) { box.appendChild(el("span", { className: "empty", textContent: "Sin dudas marcadas." })); return; }
+    const ul = el("ul", { className: "dudas" });
+    lastDudas.forEach((d) => ul.appendChild(el("li", { textContent: d })));
+    box.appendChild(ul);
+  }
+
+  function progress(items) {
+    const ul = $("progreso"); ul.innerHTML = "";
+    items.forEach((it) => ul.appendChild(el("li", { textContent: it })));
+  }
+
+  async function translate(denuncia) {
+    const model = $("modTrad").value;
+    if (!model) throw new Error("Elegí el traductor en el paso 0.");
+    const data = await postJSON("/v1/chat/completions", {
+      model: model, temperature: 0, max_tokens: 4000,
+      // Sin razonamiento la traducción tarda unas diez veces menos. LM Studio ignora el parámetro en modelos que no razonan.
+      reasoning_effort: $("razonar").checked ? "medium" : "none",
+      messages: [{ role: "system", content: $("promptTraductor").value }, { role: "user", content: denuncia }],
+      response_format: { type: "json_schema", json_schema: { name: "complaint_translation", schema: TRANSLATION_SCHEMA } }
+    });
+    return parseLLMMessage(data && data.choices && data.choices[0] ? data.choices[0].message : null);
+  }
+
+  async function runDecisions(state, log) {
+    const model = $("modDec").value;
+    if (!model) throw new Error("Elegí el decisor en el paso 0.");
+    if (INCOMPATIBLE.test(model)) throw new Error(NO_LOGPROBS);
+    if (state.length > 3000) log.push("Aviso: el texto es largo. El decisor lee como máximo unos 1.024 tokens por pregunta (unas 700 palabras en inglés, incluida la pregunta); si se pasa, la respuesta puede no ser confiable.");
+    const answers = {}, raw = {};
+    const keys = Object.keys(QUESTIONS);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      progress(log.concat(["Decidiendo " + (i + 1) + " de " + keys.length + ": " + LABELS_ES[k] + "…"]));
+      const r = await decide(model, state, QUESTIONS[k]);
+      answers[k] = toAnswer(QUESTIONS[k], r.probs);
+      raw[k] = { options: optionsFor(QUESTIONS[k]), probabilities: r.probs.map((p) => Math.round(p * 1000) / 1000) };
+    }
+    lastModel = model;
+    $("crudo").textContent = JSON.stringify(raw, null, 2);
+    return answers;
+  }
+
+  async function analyze(fromText) {
+    if (busy) return;
+    const st = $("st1");
+    busy = true;
+    $("btnAnalizar").disabled = true; $("btnRedecidir").disabled = true;
+    const t0 = Date.now();
+    const log = [];
+    try {
+      let state;
+      if (fromText) {
+        state = $("traduccion").value.trim();
+        if (!state) throw new Error("No hay texto en el paso 2.");
+      } else {
+        const denuncia = $("denuncia").value.trim();
+        if (!denuncia) throw new Error("Falta la denuncia.");
+        if (modo() === "liviano") {
+          state = denuncia;
+          renderDudas([]);
+          $("dudas").innerHTML = "";
+          $("dudas").appendChild(el("span", { className: "empty", textContent: "En el modo liviano no hay traductor que marque dudas." }));
+          log.push("Modo liviano: el decisor lee el castellano.");
+        } else {
+          progress(["Traduciendo…"]);
+          const out = await translate(denuncia);
+          state = out.translation_en.trim();
+          renderDudas(out.unclear_points_es);
+          log.push("Traducción lista en " + Math.round((Date.now() - t0) / 1000) + " s.");
+        }
+        $("traduccion").value = state;
+      }
+      lastAnswers = await runDecisions(state, log);
+      lastMode = fromText ? (lastMode || modo()) : modo();
+      log.push("Decisiones listas.");
+      progress(log);
+      renderResult();
+      setStatus(st, "Listo en " + Math.round((Date.now() - t0) / 1000) + " s. Mirá el paso 3.", "ok");
+    } catch (e) {
+      progress(log);
+      setStatus(st, e.message, "err");
+    } finally {
+      busy = false;
+      $("btnAnalizar").disabled = false; $("btnRedecidir").disabled = false;
+    }
+  }
+  $("btnAnalizar").addEventListener("click", () => analyze(false));
+  $("btnRedecidir").addEventListener("click", () => analyze(true));
+
+  // Sin corrector ortográfico: el modo mejorado de Chrome y el de Edge envían el texto a la nube.
+  document.querySelectorAll("textarea, input[type=text]").forEach((n) => { n.spellcheck = false; n.setAttribute("autocomplete", "off"); });
+
+  $("btnBorrar").addEventListener("click", () => {
+    if (busy) return;
+    $("denuncia").value = ""; $("traduccion").value = ""; $("crudo").textContent = "";
+    lastAnswers = null; lastModel = null; lastMode = null;
+    renderDudas([]); progress([]); setStatus($("st1"), "");
+    $("dudas").innerHTML = ""; $("dudas").appendChild(el("span", { className: "empty", textContent: "Todavía nada." }));
+    renderResult();
+  });
+
+  function resumenTexto(r) {
+    const lines = ["Prioridad propuesta: " + r.level + " (" + r.total + " puntos)", "", "Cómo se llegó:"];
+    r.lines.forEach((l) => lines.push("  " + (l.pts >= 0 ? "+" : "") + l.pts + "  " + l.text));
+    const flags = r.flags.map((f) => f.text);
+    if (lastMode === "liviano") flags.push("Modo liviano: el decisor leyó el castellano sin traducir.");
+    if (lastDudas.length) flags.push("El traductor marcó puntos poco claros: " + lastDudas.join(" / "));
+    lines.push("", "Alertas:");
+    if (!flags.length) lines.push("  Sin alertas.");
+    flags.forEach((f) => lines.push("  - " + f));
+    lines.push("", "Modelo decisor: " + (lastModel || "—") + " · preguntas " + QUESTIONS_VERSION,
+      "Propuesta automática. La decisión es de una persona.");
+    return lines.join("\n");
+  }
+
+  // Paso 3
+  function bar(value) {
+    const b = el("span", { className: "bar" }), fill = el("span");
+    fill.style.width = Math.max(0, Math.min(1, Number(value) || 0)) * 100 + "%";
+    b.appendChild(fill);
+    return b;
+  }
+
+  function answerRow(key, a) {
+    const label = LABELS_ES[key];
+    if (!a) return el("tr", {}, [el("td", { textContent: label }), el("td", { textContent: "Sin respuesta" }), el("td")]);
+    let answer = "—", detail = "";
+    let value = 0;
+    if (a.type === "choice") {
+      answer = OFFENSE_ES[a.choice];
+      value = a.confidence;
+      detail = Object.keys(a.probabilities).map((k) => [k, a.probabilities[k]]).sort((x, y) => y[1] - x[1]).slice(0, 3)
+        .map((p) => OFFENSE_ES[p[0]] + " " + fmt(p[1])).join(" · ");
+    } else if (a.type === "score") {
+      answer = INJURY_ES[scoreLevel(a)];
+      value = a.confidence;
+      detail = "nivel esperado " + fmt(a.expected) + " de 3";
+    } else {
+      answer = a.noul >= W.noulThreshold ? "Sí" : "No";
+      value = a.noul;
+      detail = "probabilidad de sí " + fmt(a.noul);
+    }
+    return el("tr", {}, [
+      el("td", { textContent: label }),
+      el("td", { textContent: answer }),
+      el("td", {}, [bar(value), el("span", { textContent: a.type === "noul" ? detail : fmt(value) }), a.type === "noul" ? "" : el("div", { className: "status", textContent: detail })])
+    ]);
+  }
+
+  function renderResult() {
+    const out = $("resultado");
+    out.innerHTML = "";
+    if (!lastAnswers) { out.appendChild(el("p", { className: "empty", textContent: "Todavía no hay resultado." })); return; }
+    const r = computePriority(lastAnswers, W);
+    const cls = { "Muy alta": "p-muyalta", "Alta": "p-alta", "Media": "p-media", "Baja": "p-baja" }[r.level];
+    const copiar = el("button", { textContent: "Copiar resumen" });
+    copiar.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(resumenTexto(r)); copiar.textContent = "Copiado"; }
+      catch (e) { copiar.textContent = "No se pudo copiar"; }
+      setTimeout(() => { copiar.textContent = "Copiar resumen"; }, 1800);
+    });
+    out.appendChild(el("div", { className: "row" }, [
+      el("span", { className: "prio " + cls, textContent: "Prioridad " + r.level.toUpperCase() }),
+      el("span", { className: "status", textContent: r.total + " puntos · preguntas " + QUESTIONS_VERSION + (lastModel ? " · " + lastModel : "") }),
+      copiar
+    ]));
+    const flags = r.flags.slice();
+    if (lastMode === "liviano") flags.push({ kind: "warn", text: "Modo liviano: el decisor leyó el castellano sin traducir. Revisá con más cuidado las relaciones entre las personas, el género de la víctima y el tipo de delito." });
+    if (lastDudas.length) flags.push({ kind: "warn", text: "El traductor marcó " + (lastDudas.length === 1 ? "un punto poco claro" : lastDudas.length + " puntos poco claros") + ". Revisá la denuncia original." });
+    out.appendChild(el("h3", { textContent: "Alertas para el supervisor" }));
+    if (!flags.length) out.appendChild(el("div", { className: "flag ok", textContent: "Sin alertas. La decisión igual es de una persona." }));
+    flags.forEach((f) => out.appendChild(el("div", { className: "flag " + f.kind, textContent: f.text })));
+    out.appendChild(el("h3", { textContent: "Cómo se llegó a la prioridad" }));
+    const t1 = el("table");
+    r.lines.forEach((l) => t1.appendChild(el("tr", {}, [el("td", { className: "pts", textContent: (l.pts >= 0 ? "+" : "") + l.pts }), el("td", { textContent: l.text })])));
+    t1.appendChild(el("tr", {}, [el("td", { className: "pts", textContent: "= " + r.total }), el("td", { textContent: "Total" })]));
+    out.appendChild(t1);
+    out.appendChild(el("h3", { textContent: "Respuestas del decisor" }));
+    const t2 = el("table");
+    t2.appendChild(el("tr", {}, [el("th", { textContent: "Pregunta" }), el("th", { textContent: "Respuesta" }), el("th", { textContent: "Certeza" })]));
+    Object.keys(QUESTIONS).forEach((k) => t2.appendChild(answerRow(k, lastAnswers[k])));
+    out.appendChild(t2);
+  }
+
+  // Tabla de prioridades
+  const WEIGHT_FIELDS = [
+    { group: "Puntos por delito principal" },
+    { label: "Amenazas", path: ["base", "threats"], step: 1 },
+    { label: "Lesiones", path: ["base", "injuries"], step: 1 },
+    { label: "Delito sexual", path: ["base", "sexual_offense"], step: 1 },
+    { label: "Robo o hurto", path: ["base", "robbery_theft"], step: 1 },
+    { label: "Hostigamiento o acoso", path: ["base", "harassment"], step: 1 },
+    { label: "Daños", path: ["base", "property_damage"], step: 1 },
+    { label: "Otro, o no surge claro", path: ["base", "other"], step: 1 },
+    { group: "Puntos adicionales" },
+    { label: "Por cada nivel de gravedad de las lesiones", path: ["injuryPerLevel"], step: 1 },
+    { label: "Víctima menor de 18", path: ["victimMinor"], step: 1 },
+    { label: "Posible contexto de género (víctima mujer y denunciado pareja o expareja)", path: ["genderContext"], step: 1 },
+    { label: "Uso o exhibición de arma", path: ["weapon"], step: 1 },
+    { label: "Uso de un objeto para lastimar o amenazar (solo si no hubo arma)", path: ["objectUsed"], step: 1 },
+    { label: "Amenaza de muerte o riesgo para la vida", path: ["deathThreat"], step: 1 },
+    { label: "Incumplimiento de una medida de protección", path: ["orderBreach"], step: 1 },
+    { label: "Niños presentes o testigos", path: ["childrenPresent"], step: 1 },
+    { label: "Hechos anteriores del mismo denunciado", path: ["priorIncidents"], step: 1 },
+    { group: "Puntos mínimos para cada prioridad" },
+    { label: "Muy alta", path: ["levelMuyAlta"], step: 1 },
+    { label: "Alta", path: ["levelAlta"], step: 1 },
+    { label: "Media", path: ["levelMedia"], step: 1 },
+    { group: "Umbrales" },
+    { label: "Probabilidad desde la que un dato cuenta como sí", path: ["noulThreshold"], step: 0.05 },
+    { label: "Certeza mínima antes de alertar al supervisor", path: ["lowConfidence"], step: 0.05 },
+    { label: "Zona de duda, desde", path: ["doubtLow"], step: 0.05 },
+    { label: "Zona de duda, hasta", path: ["doubtHigh"], step: 0.05 }
+  ];
+  const getPath = (o, p) => p.reduce((x, k) => x[k], o);
+  function setPath(o, p, v) { p.slice(0, -1).reduce((x, k) => x[k], o)[p[p.length - 1]] = v; }
+
+  function renderWeights() {
+    const box = $("tablaPesos"); box.innerHTML = "";
+    const t = el("table");
+    WEIGHT_FIELDS.forEach((f) => {
+      if (f.group) { t.appendChild(el("tr", {}, [el("th", { colSpan: 2, textContent: f.group })])); return; }
+      const input = el("input", { type: "number", step: String(f.step), value: String(getPath(W, f.path)) });
+      input.setAttribute("aria-label", f.label);
+      input.addEventListener("input", () => {
+        const v = parseFloat(input.value);
+        if (!Number.isNaN(v)) { setPath(W, f.path, v); if (lastAnswers) renderResult(); }
+      });
+      t.appendChild(el("tr", {}, [el("td", { textContent: f.label }), el("td", {}, [input])]));
+    });
+    box.appendChild(t);
+    const reset = el("button", { textContent: "Volver a los valores de ejemplo" });
+    reset.addEventListener("click", () => { W = clone(DEFAULT_WEIGHTS); renderWeights(); if (lastAnswers) renderResult(); });
+    box.appendChild(el("div", { className: "row" }, [reset]));
+  }
+  renderWeights();
+})();
+</script>
+</body>
+</html>
